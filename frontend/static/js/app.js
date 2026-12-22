@@ -129,10 +129,19 @@ async function refreshArchive() {
   const result = await api('/api/archive');
   fillRows(byId('archive-rows'), result.data, 6, (row, item) => {
     cell(row, item.event_id); cell(row, item.event_type); cell(row, item.schema_version); cell(row, item.source); cell(row, item.archived_at);
-    const action = document.createElement('td'); const button = document.createElement('button');
-    button.className = 'small-button'; button.type = 'button'; button.textContent = 'Inspect';
-    button.addEventListener('click', () => showEvent(item.event_id).catch((error) => { notice.textContent = error.message; }));
-    action.append(button); row.append(action);
+    const action = document.createElement('td');
+    const inspect = document.createElement('button');
+    inspect.className = 'small-button'; inspect.type = 'button'; inspect.textContent = 'Inspect';
+    inspect.addEventListener('click', () => showEvent(item.event_id).catch((error) => { notice.textContent = error.message; }));
+    const replay = document.createElement('button');
+    replay.className = 'small-button'; replay.type = 'button'; replay.textContent = 'Replay';
+    replay.addEventListener('click', async () => {
+      replay.disabled = true;
+      try { await api(`/api/replay/${encodeURIComponent(item.event_id)}`, { method: 'POST' }); await refreshAll(); }
+      catch (error) { notice.textContent = error.message; }
+      finally { replay.disabled = false; }
+    });
+    action.append(inspect, replay); row.append(action);
   });
 }
 
