@@ -8,6 +8,8 @@ Member 1 creates and validates event envelopes. Member 2 publishes and routes ev
 
 The four consumer handlers are `OrderConsumer`, `DeliveryConsumer`, `NotificationConsumer`, and `CancellationConsumer`. Processing failures are retried up to three deliveries before the event is persisted to the local dead-letter table. Queue counts are reported as unavailable because Member 2's current queue interface does not expose depth.
 
+`POST /api/events` creates and validates events against the JSON Schema contracts under `contracts/`, then publishes through Member 2's shared event bus. Missing event IDs and timestamps are generated as UUID and UTC values. Validation success/failure outcomes are stored in SQLite and exposed by `GET /api/validation-logs`.
+
 ## Architecture
 
 `backend/app.py` wires the Member 3 API to Member 2's shared queue and event bus modules. `backend/integration/member2_adapters.py` is the adapter boundary. `backend/database/models.py` defines the repository protocol and `SQLiteRepository` implements it using Python's SQLite interface.

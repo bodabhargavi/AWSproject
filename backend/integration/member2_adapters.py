@@ -20,3 +20,7 @@ class Member2QueueAdapter:
 class Member2EventBusAdapter:
     def publish(self, event: dict[str, Any]) -> dict[str, Any]:
         return publish_event(event)
+
+    def publish_event(self, event: dict[str, Any]) -> dict[str, Any]:
+        """Match Member 1's publisher port while delegating to Member 2's bus."""
+        return self.publish(event)

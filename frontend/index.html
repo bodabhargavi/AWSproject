@@ -14,6 +14,7 @@
       <div class="nav-label">WORKSPACE</div>
       <nav>
         <a class="nav-item active" href="#overview">Overview</a>
+        <a class="nav-item" href="#publish">Publish event</a>
         <a class="nav-item" href="#consumers">Consumers</a>
         <a class="nav-item" href="#logs">Processing logs</a>
         <a class="nav-item" href="#archive">Archive</a>
@@ -30,6 +31,17 @@
         <button class="button primary" id="refresh-button" type="button">Refresh data</button>
       </section>
       <p class="notice" id="notice" role="status">Loading local event mesh data…</p>
+      <section class="content-section panel" id="publish">
+        <div class="panel-heading"><div><h2>Publish an event</h2><p>Generate an ID and UTC timestamp, validate the versioned contract, then route through the shared event bus.</p></div></div>
+        <form id="publish-form" class="publish-form">
+          <label>Event type<select name="eventType" id="event-type"><option>OrderCreated</option><option>PaymentCompleted</option><option>PaymentFailed</option><option>OrderCancelled</option></select></label>
+          <label>Schema version<select name="schemaVersion" id="schema-version"><option>1.0</option><option>2.0</option></select></label>
+          <label>Source<input name="source" value="web-dashboard" required></label>
+          <label class="detail-field">Detail JSON<textarea name="detail" rows="5" required>{"orderId":"ORD501","customerId":"CUS101","amount":2500,"currency":"INR"}</textarea></label>
+          <button class="button primary" type="submit">Validate and publish</button>
+        </form>
+        <pre id="publish-result" class="publish-result" aria-live="polite"></pre>
+      </section>
       <section class="metric-grid" aria-label="Processing statistics">
         <article class="metric-card"><div class="metric-top">Processing attempts</div><div class="metric-value" id="metric-total">—</div></article>
         <article class="metric-card"><div class="metric-top">Successful attempts</div><div class="metric-value" id="metric-success">—</div></article>

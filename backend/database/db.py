@@ -64,6 +64,17 @@ CREATE TABLE IF NOT EXISTS event_replay_logs (
     message TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_replay_event_id ON event_replay_logs(event_id);
+
+CREATE TABLE IF NOT EXISTS event_validation_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT,
+    event_type TEXT,
+    schema_version TEXT,
+    status TEXT NOT NULL,
+    errors TEXT NOT NULL,
+    received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_validation_event_id ON event_validation_logs(event_id);
 """
 
 

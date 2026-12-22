@@ -59,6 +59,38 @@ class SQLiteRepository:
             row = connection.execute("SELECT * FROM event_archive WHERE event_id=?", (event_id,)).fetchone()
             return _record(row, EventArchive) if row else None
 
+    def save(self, event: dict[str, Any]) -> None:
+        self.archive_event(event)
+
+    def get(self, event_id: str) -> dict[str, Any] | None:
+        archived = self.get_archive(event_id)
+        return json.loads(archived.payload) if archived is not None else None
+
+    def record_validation(
+        self, event_id: str | None, event_type: str | None,
+        schema_version: str | None, status: str, errors: list[str],
+    ) -> None:
+        with self.database.connect() as connection:
+            connection.execute(
+                """INSERT INTO event_validation_logs
+                   (event_id,event_type,schema_version,status,errors,received_at)
+                   VALUES (?,?,?,?,?,?)""",
+                (event_id, event_type, schema_version, status,
+                 json.dumps(errors, ensure_ascii=False), _now()),
+            )
+
+    def list_validation_logs(self, *, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
+        with self.database.connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM event_validation_logs ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["errors"] = json.loads(item["errors"])
+            result.append(item)
+        return result
+
     def list_archive(self, *, limit: int = 100, offset: int = 0) -> list[EventArchive]:
         with self.database.connect() as connection:
             rows = connection.execute(

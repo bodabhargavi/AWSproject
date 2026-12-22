@@ -2,7 +2,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import app
+from backend.producer import EventProducer
 from backend.runtime import build_services
+from backend.validation import EventValidator
 from queues.constants import ORDER_PROCESSING_QUEUE
 from queues.queue_manager import enqueue_event
 
@@ -15,6 +17,7 @@ def api_runtime(tmp_path):
             messages.clear()
         queue_manager._in_flight.clear()
     app.state.services = build_services(str(tmp_path / "api.sqlite"))
+    app.state.producer = EventProducer(EventValidator(), app.state.services.event_bus, app.state.services.repository)
     app.state.settings = type("Settings", (), {"environment": "local"})()
     yield
     with queue_manager._lock:
@@ -50,3 +53,32 @@ def test_dlq_and_replay_endpoints():
     assert len(client.get("/api/dlq/api-dlq").json()["data"]) == 1
     assert client.post("/api/replay/api-dlq").json()["success"] is True
     assert client.get("/api/replay/logs?event_id=api-dlq").json()["data"]
+
+
+def test_post_event_validates_then_routes_and_archives_original_envelope():
+    client = TestClient(app)
+    response = client.post("/api/events", json={
+        "eventType": "OrderCreated", "schemaVersion": "1.0", "source": "api-test",
+        "detail": {"orderId": "ORD-API", "customerId": "CUS-API", "amount": 99, "currency": "INR"},
+    })
+    assert response.status_code == 200
+    event = response.json()["data"]["event"]
+    assert event["eventId"] and event["timestamp"].endswith("Z")
+    assert response.json()["data"]["publication"]["success"] is True
+    archived = client.get(f"/api/archive/{event['eventId']}").json()["data"]
+    assert __import__("json").loads(archived["payload"]) == event
+    assert client.get("/api/validation-logs").json()["data"][0]["status"] == "VALIDATED"
+    processed = client.post("/api/consumers/order/process").json()["data"]["outcomes"]
+    assert processed[0]["eventId"] == event["eventId"]
+    assert processed[0]["status"] == "SUCCESS"
+
+
+def test_post_invalid_event_does_not_route_and_is_logged():
+    client = TestClient(app)
+    response = client.post("/api/events", json={
+        "eventType": "OrderCreated", "schemaVersion": "9.0", "source": "api-test", "detail": {},
+    })
+    assert response.status_code == 422
+    log = client.get("/api/validation-logs").json()["data"][0]
+    assert log["status"] == "VALIDATION_FAILED"
+    assert log["errors"]

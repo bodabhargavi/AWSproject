@@ -8,12 +8,15 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.config import get_settings
 from backend.shared.constants import SERVICE_MODE_LOCAL
+from backend.api.events import router as events_router
 from backend.api.archive import router as archive_router
 from backend.api.consumers import router as consumers_router
 from backend.api.dlq import router as dlq_router
 from backend.api.processing_logs import router as processing_logs_router
 from backend.api.replay import router as replay_router
 from backend.runtime import build_services
+from backend.producer import EventProducer
+from backend.validation import EventValidator
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
@@ -28,6 +31,8 @@ app = FastAPI(
 )
 app.state.services = services
 app.state.settings = settings
+app.state.producer = EventProducer(EventValidator(), services.event_bus, services.repository)
+app.include_router(events_router)
 app.include_router(consumers_router)
 app.include_router(processing_logs_router)
 app.include_router(archive_router)

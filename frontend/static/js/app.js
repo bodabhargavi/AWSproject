@@ -3,6 +3,40 @@ document.documentElement.dataset.adapterMode = 'local';
 const byId = (id) => document.getElementById(id);
 const notice = byId('notice');
 
+const eventExamples = {
+  OrderCreated: { orderId: 'ORD501', customerId: 'CUS101', amount: 2500, currency: 'INR' },
+  PaymentCompleted: { paymentId: 'PAY501', orderId: 'ORD501', amount: 2500, currency: 'INR' },
+  PaymentFailed: { paymentId: 'PAY501', orderId: 'ORD501', reason: 'Card declined', customerId: 'CUS101' },
+  OrderCancelled: { orderId: 'ORD501', reason: 'Customer requested cancellation', customerId: 'CUS101' },
+};
+
+byId('event-type').addEventListener('change', (event) => {
+  const version = byId('schema-version');
+  version.replaceChildren(new Option('1.0', '1.0'));
+  if (event.target.value === 'OrderCreated') version.add(new Option('2.0', '2.0'));
+  byId('publish-form').elements.detail.value = JSON.stringify(eventExamples[event.target.value], null, 2);
+});
+
+byId('publish-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const result = byId('publish-result');
+  const values = new FormData(form);
+  let detail;
+  try { detail = JSON.parse(values.get('detail')); }
+  catch { result.textContent = 'Detail must be valid JSON.'; return; }
+  result.textContent = 'Validating and publishing…';
+  try {
+    const response = await fetch('/api/events', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ eventType: values.get('eventType'), schemaVersion: values.get('schemaVersion'),
+        source: values.get('source'), detail }),
+    });
+    result.textContent = JSON.stringify(await response.json(), null, 2);
+    if (response.ok) await refreshAll();
+  } catch (error) { result.textContent = `Publication failed: ${error.message}`; }
+});
+
 function cell(row, value) {
   const item = document.createElement('td');
   item.textContent = value == null || value === '' ? '—' : String(value);
