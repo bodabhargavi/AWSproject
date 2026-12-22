@@ -18,6 +18,7 @@ class LocalEventRepository(EventRepository):
 
     def __init__(self) -> None:
         self._events: dict[str, dict[str, Any]] = {}
+        self.validation_logs: list[dict[str, Any]] = []
 
     def save(self, event: dict[str, Any]) -> None:
         event_id = str(event.get("eventId", event.get("event_id", "")))
@@ -27,6 +28,15 @@ class LocalEventRepository(EventRepository):
     def get(self, event_id: str) -> dict[str, Any] | None:
         value = self._events.get(event_id)
         return dict(value) if value is not None else None
+
+    def list_events(self) -> list[dict[str, Any]]:
+        return [dict(event) for event in self._events.values()]
+
+    def record_validation(self, event_id: str | None, event_type: str | None,
+                          schema_version: str | None, status: str, errors: list[str]) -> None:
+        self.validation_logs.append({"eventId": event_id, "eventType": event_type,
+                                     "schemaVersion": schema_version, "status": status,
+                                     "errors": list(errors)})
 
 
 class LocalQueueManager(QueueService):

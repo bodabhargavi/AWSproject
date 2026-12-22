@@ -42,6 +42,18 @@
         <span class="status-pill"><i></i> SYSTEM HEALTHY</span>
       </section>
 
+      <section class="panel" id="events" aria-labelledby="publish-heading">
+        <div class="panel-heading"><div><h2 id="publish-heading">Create and publish event</h2><p>The backend adds an ID and UTC timestamp, validates the registered contract, then publishes.</p></div></div>
+        <form id="publish-form" class="publish-form">
+          <label>Event type<select name="eventType" id="event-type"><option>OrderCreated</option><option>PaymentCompleted</option><option>PaymentFailed</option><option>OrderCancelled</option></select></label>
+          <label>Schema version<select name="schemaVersion" id="schema-version"><option>1.0</option><option>2.0</option></select></label>
+          <label>Source<input name="source" value="web-dashboard" required></label>
+          <label class="detail-field">Detail JSON<textarea name="detail" rows="5" required>{"orderId":"ORD501","customerId":"CUS101","amount":2500,"currency":"INR"}</textarea></label>
+          <button class="button primary" type="submit">Validate and publish</button>
+        </form>
+        <pre id="publish-result" class="publish-result" aria-live="polite"></pre>
+      </section>
+
       <section class="section-heading"><div><h2>Event activity</h2><p>Live system metrics will appear here when event processing is implemented.</p></div><span class="muted-label">AWAITING EVENTS</span></section>
       <section class="metric-grid" aria-label="Event metrics">
         <article class="metric-card"><div class="metric-top"><span>Total events</span><span class="metric-icon blue">▤</span></div><div class="metric-value">—</div><div class="metric-caption">Not available in Phase 1</div></article>

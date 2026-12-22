@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderCreated v1.0",
+  "type": "object",
+  "required": ["eventId", "eventType", "schemaVersion", "timestamp", "source", "detail"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid"},
+    "eventType": {"const": "OrderCreated"},
+    "schemaVersion": {"const": "1.0"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "source": {"type": "string", "minLength": 1},
+    "detail": {
+      "type": "object",
+      "required": ["orderId", "customerId", "amount", "currency"],
+      "properties": {
+        "orderId": {"type": "string", "minLength": 1},
+        "customerId": {"type": "string", "minLength": 1},
+        "amount": {"type": "number", "minimum": 0},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

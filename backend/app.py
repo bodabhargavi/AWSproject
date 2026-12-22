@@ -8,7 +8,10 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.config import get_settings
 from backend.shared.constants import SERVICE_MODE_LOCAL
+from backend.api.events import router as events_router
 from infrastructure.local.adapters import build_local_services
+from backend.producer import EventProducer
+from backend.validation import EventValidator
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
@@ -22,7 +25,9 @@ app = FastAPI(
     version="0.1.0",
 )
 app.state.services = services
+app.state.producer = EventProducer(EventValidator(), services.event_bus, services.event_repository)
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR / "static"), name="static")
+app.include_router(events_router)
 
 
 @app.get("/", include_in_schema=False)

@@ -1,0 +1,59 @@
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from backend.validation import ContractValidationError
+
+router = APIRouter(tags=["events"])
+
+
+@router.post("/api/events")
+def publish_event(payload: dict[str, Any], request: Request) -> dict:
+    try:
+        event, publication = request.app.state.producer.create_and_publish(payload)
+    except ContractValidationError as exc:
+        raise HTTPException(status_code=422, detail={"success": False, "message": str(exc),
+                             "error": {"code": exc.code, "details": exc.errors}}) from exc
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail={"success": False, "message": str(exc),
+                             "error": {"code": "INVALID_EVENT", "details": [str(exc)]}}) from exc
+    routed = publication if isinstance(publication, dict) else None
+    success = routed is None or bool(routed.get("success"))
+    return {"success": success, "message": "Event published" if success else "Event routing failed",
+            "data": {"event": event, "publication": routed}}
+
+
+@router.get("/api/events")
+def list_events(request: Request) -> dict:
+    repository = request.app.state.producer.event_repository
+    if repository is None:
+        rows = []
+    elif hasattr(repository, "list_events"):
+        rows = repository.list_events()
+    elif hasattr(repository, "list_archive"):
+        import json
+        rows = [json.loads(record.payload) for record in repository.list_archive()]
+    else:
+        rows = []
+    return {"success": True, "message": "Events loaded", "data": rows}
+
+
+@router.get("/api/validation-logs")
+def validation_logs(request: Request) -> dict:
+    repository = request.app.state.producer.event_repository
+    rows = list(getattr(repository, "validation_logs", [])) if repository is not None else []
+    return {"success": True, "message": "Validation logs loaded", "data": rows}
+
+
+@router.get("/api/events/{event_id}")
+def get_event(event_id: str, request: Request) -> dict:
+    repository = request.app.state.producer.event_repository
+    event = repository.get(event_id) if repository is not None and hasattr(repository, "get") else None
+    if event is None and repository is not None and hasattr(repository, "get_archive"):
+        record = repository.get_archive(event_id)
+        if record is not None:
+            import json
+            event = json.loads(record.payload)
+    if event is None:
+        raise HTTPException(404, "Event not found")
+    return {"success": True, "message": "Event loaded", "data": event}

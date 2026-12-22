@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PaymentFailed v1.0",
+  "type": "object",
+  "required": ["eventId", "eventType", "schemaVersion", "timestamp", "source", "detail"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid"},
+    "eventType": {"const": "PaymentFailed"},
+    "schemaVersion": {"const": "1.0"},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "source": {"type": "string", "minLength": 1},
+    "detail": {
+      "type": "object",
+      "required": ["paymentId", "orderId", "reason"],
+      "properties": {
+        "paymentId": {"type": "string", "minLength": 1},
+        "orderId": {"type": "string", "minLength": 1},
+        "reason": {"type": "string", "minLength": 1},
+        "customerId": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

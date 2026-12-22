@@ -1,12 +1,12 @@
 # Contract-Driven Enterprise Event Mesh
 
-Phase 1 establishes the locally hosted application foundation for a contract-driven event mesh. The current app starts without AWS credentials and serves an initial operations dashboard, health endpoint, shared event types, service interfaces, and credential-free local adapter implementations.
+The Member 1 branch provides the shared event envelope, producer API, versioned JSON Schema contracts, and local validation. It starts without AWS credentials and includes an event publishing form in the dashboard.
 
 ## Phase 1 scope
 
-Included: FastAPI setup, local adapter selection, adapter/service boundaries, common models and constants, the initial responsive frontend layout, and a health endpoint. The dashboard explicitly labels metrics as unavailable until later phases provide real event data.
+`POST /api/events` accepts `eventType`, optional `schemaVersion` (default `1.0`), `source`, and `detail`. The producer creates a UUID and UTC timestamp, validates the complete envelope against a contract, then publishes through an injected event bus interface. Unsupported contracts and invalid payloads are rejected before publication. Local validation outcomes are available from `GET /api/validation-logs`.
 
-Not implemented yet: event contracts and validation, publishing APIs, routing, operational queue behavior, consumers, SQLite persistence, retries, DLQ, replay, and dashboard metrics. These belong to later phases in `spec.md`. No AWS connectivity or SDK is configured.
+The four event types are supported; `OrderCreated` has versions `1.0` and `2.0`, and the remaining types have version `1.0`. Contract schemas live under `contracts/`. The Member 1 branch wires a simple local event bus; Member 2's routing event bus is connected on the integrated branch. No AWS connectivity or SDK is configured.
 
 ## Architecture
 
