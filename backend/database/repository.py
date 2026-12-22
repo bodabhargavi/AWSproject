@@ -198,6 +198,10 @@ class SQLiteRepository:
             ).fetchall()
             return [_record(row, DeadLetterEvent) for row in rows]
 
+    def count_dead_letters(self) -> int:
+        with self.database.connect() as connection:
+            return connection.execute("SELECT COUNT(*) FROM dead_letter_events").fetchone()[0]
+
     def get_dead_letters(self, event_id: str) -> list[DeadLetterEvent]:
         with self.database.connect() as connection:
             rows = connection.execute(

@@ -62,3 +62,21 @@ def reject_event(queue_name, receipt_handle, reason):
         message["attempt_count"] += 1
         _queues[queue_name].append(message)
         return True
+
+
+def get_queue_stats(queue_name=None):
+    """Return a snapshot of pending and in-flight local messages for monitoring."""
+    with _lock:
+        if queue_name is not None:
+            if not isinstance(queue_name, str) or not queue_name:
+                raise ValueError("queue_name must be a non-empty string")
+            if queue_name not in _queues:
+                raise KeyError(queue_name)
+            names = [queue_name]
+        else:
+            names = sorted(_queues)
+        stats = []
+        for name in names:
+            in_flight = sum(1 for current_queue, _ in _in_flight.values() if current_queue == name)
+            stats.append({"queueName": name, "pendingMessages": len(_queues[name]), "inFlightMessages": in_flight})
+        return stats[0] if queue_name is not None else stats

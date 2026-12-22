@@ -9,10 +9,16 @@ router = APIRouter(tags=["consumers"])
 def consumer_stats(request: Request) -> dict:
     services = request.app.state.services
     stats = services.repository.processing_stats()
+    queue_stats = services.queue.get_queue_stats()
+    pending_by_queue = {row["queueName"]: row["pendingMessages"] for row in queue_stats}
+    stats["events_awaiting_processing"] = sum(
+        pending_by_queue.get(consumer.queue_name, 0) for consumer in services.consumers.values()
+    )
     stats["consumer_statistics"] = {
         consumer.consumer_name: {
             **stats["consumer_statistics"].get(consumer.consumer_name, {"total": 0, "successful": 0, "failed": 0}),
-            "queue": consumer.queue_name, "status": consumer.status,
+            "queue": consumer.queue_name, "queue_pending": pending_by_queue.get(consumer.queue_name, 0),
+            "status": consumer.status,
         }
         for consumer in services.consumers.values()
     }

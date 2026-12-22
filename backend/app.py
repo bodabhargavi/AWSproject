@@ -9,6 +9,9 @@ from fastapi.staticfiles import StaticFiles
 from backend.config import get_settings
 from backend.shared.constants import SERVICE_MODE_LOCAL
 from backend.api.events import router as events_router
+from backend.api.queues import router as queues_router
+from backend.api.routing import router as routing_router
+from backend.api.dashboard import router as dashboard_router
 from backend.api.archive import router as archive_router
 from backend.api.consumers import router as consumers_router
 from backend.api.dlq import router as dlq_router
@@ -33,6 +36,9 @@ app.state.services = services
 app.state.settings = settings
 app.state.producer = EventProducer(EventValidator(), services.event_bus, services.repository)
 app.include_router(events_router)
+app.include_router(queues_router)
+app.include_router(routing_router)
+app.include_router(dashboard_router)
 app.include_router(consumers_router)
 app.include_router(processing_logs_router)
 app.include_router(archive_router)

@@ -71,3 +71,13 @@ def test_queue_uses_defensive_copies_on_enqueue_and_receive():
     manager.reject_event("order_processing_queue", first["receipt_handle"], "ignored by queue policy")
     second = manager.receive_event("order_processing_queue")
     assert second["event"]["detail"]["x"] == 1
+
+
+def test_queue_stats_reports_pending_and_in_flight_messages():
+    manager.enqueue_event("stats_queue", {"eventId": "stats-1"})
+    received = manager.receive_event("stats_queue")
+    assert manager.get_queue_stats("stats_queue") == {
+        "queueName": "stats_queue", "pendingMessages": 0, "inFlightMessages": 1,
+    }
+    manager.acknowledge_event("stats_queue", received["receipt_handle"])
+    assert manager.get_queue_stats("stats_queue")["inFlightMessages"] == 0

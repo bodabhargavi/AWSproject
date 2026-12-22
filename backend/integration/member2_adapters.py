@@ -3,10 +3,13 @@
 from typing import Any
 
 from event_bus.event_bus import publish_event
-from queues.queue_manager import acknowledge_event, receive_event, reject_event
+from queues.queue_manager import acknowledge_event, get_queue_stats, receive_event, reject_event
 
 
 class Member2QueueAdapter:
+    def get_queue_stats(self, queue_name: str | None = None) -> Any:
+        return get_queue_stats(queue_name)
+
     def receive_event(self, queue_name: str) -> dict[str, Any] | None:
         return receive_event(queue_name)
 

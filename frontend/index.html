@@ -16,6 +16,7 @@
         <a class="nav-item active" href="#overview">Overview</a>
         <a class="nav-item" href="#publish">Publish event</a>
         <a class="nav-item" href="#consumers">Consumers</a>
+        <a class="nav-item" href="#queues">Queues</a>
         <a class="nav-item" href="#logs">Processing logs</a>
         <a class="nav-item" href="#archive">Archive</a>
         <a class="nav-item" href="#dlq">Dead-letter queue</a>
@@ -52,6 +53,11 @@
       <section class="content-section" id="consumers">
         <div class="section-heading"><div><h2>Consumers</h2><p>Each handler reads only its assigned Member 2 queue.</p></div></div>
         <div class="table-wrap"><table><thead><tr><th>Consumer</th><th>Queue</th><th>Status</th><th>Processed</th><th>Successful</th><th>Failed</th><th></th></tr></thead><tbody id="consumer-rows"></tbody></table></div>
+      </section>
+
+      <section class="content-section" id="queues">
+        <div class="section-heading"><div><h2>Queues</h2><p>Current local queue depth and in-flight messages from Member 2's queue manager.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Queue</th><th>Pending</th><th>In flight</th><th></th></tr></thead><tbody id="queue-rows"></tbody></table></div>
       </section>
 
       <section class="content-section" id="logs">

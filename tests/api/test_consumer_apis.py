@@ -68,9 +68,14 @@ def test_post_event_validates_then_routes_and_archives_original_envelope():
     archived = client.get(f"/api/archive/{event['eventId']}").json()["data"]
     assert __import__("json").loads(archived["payload"]) == event
     assert client.get("/api/validation-logs").json()["data"][0]["status"] == "VALIDATED"
-    processed = client.post("/api/consumers/order/process").json()["data"]["outcomes"]
+    queue = client.get("/api/queues/order_processing_queue").json()["data"]
+    assert queue["pendingMessages"] == 1
+    assert client.get("/api/routing/rules").json()["data"]
+    assert client.get("/api/dashboard/stats").json()["data"]["events_awaiting_processing"] == 1
+    processed = client.post("/api/queues/order_processing_queue/process").json()["data"]["outcomes"]
     assert processed[0]["eventId"] == event["eventId"]
     assert processed[0]["status"] == "SUCCESS"
+    assert client.get("/api/dashboard/stats").json()["data"]["successful_processing_count"] == 1
 
 
 def test_post_invalid_event_does_not_route_and_is_logged():

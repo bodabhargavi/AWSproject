@@ -104,6 +104,21 @@ async function refreshLogs(filters = {}) {
   });
 }
 
+async function refreshQueues() {
+  const result = await api('/api/queues');
+  fillRows(byId('queue-rows'), result.data, 4, (row, item) => {
+    cell(row, item.queueName); cell(row, item.pendingMessages); cell(row, item.inFlightMessages);
+    const action = document.createElement('td');
+    const button = document.createElement('button'); button.className = 'small-button'; button.type = 'button'; button.textContent = 'Process';
+    button.disabled = !['order_processing_queue', 'delivery_queue', 'notification_queue', 'cancellation_queue'].includes(item.queueName);
+    button.addEventListener('click', async () => {
+      try { await api(`/api/queues/${encodeURIComponent(item.queueName)}/process`, { method: 'POST' }); await refreshAll(); }
+      catch (error) { notice.textContent = error.message; }
+    });
+    action.append(button); row.append(action);
+  });
+}
+
 async function showEvent(eventId) {
   const result = await api(`/api/archive/${encodeURIComponent(eventId)}`);
   byId('event-payload').textContent = JSON.stringify(JSON.parse(result.data.payload), null, 2);
@@ -148,7 +163,7 @@ async function refreshReplayLogs() {
 async function refreshAll() {
   notice.textContent = 'Refreshing local event mesh data…';
   try {
-    await Promise.all([refreshConsumers(), refreshLogs(), refreshArchive(), refreshDlq(), refreshReplayLogs()]);
+    await Promise.all([refreshConsumers(), refreshQueues(), refreshLogs(), refreshArchive(), refreshDlq(), refreshReplayLogs()]);
     notice.textContent = 'Data loaded from the local SQLite database and Member 2 queues.';
   } catch (error) {
     notice.textContent = `Could not load data: ${error.message}`;
