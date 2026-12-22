@@ -17,7 +17,8 @@ def api_runtime(tmp_path):
             messages.clear()
         queue_manager._in_flight.clear()
     app.state.services = build_services(str(tmp_path / "api.sqlite"))
-    app.state.producer = EventProducer(EventValidator(), app.state.services.event_bus, app.state.services.repository)
+    app.state.producer = EventProducer(app.state.services.validator, app.state.services.event_bus,
+                                       app.state.services.repository)
     app.state.settings = type("Settings", (), {"environment": "local"})()
     yield
     with queue_manager._lock:
@@ -44,15 +45,17 @@ def test_consumer_and_traceability_endpoints():
 
 def test_dlq_and_replay_endpoints():
     client = TestClient(app)
-    event = {"eventId": "api-dlq", "eventType": "OrderCreated", "schemaVersion": "1.0",
-             "timestamp": "2026-12-21T10:00:00Z", "source": "test", "detail": {"orderId": "O1"}}
+    event_id = "ca18c3c1-e692-4af3-8c5e-4e517cd9de22"
+    event = {"eventId": event_id, "eventType": "OrderCreated", "schemaVersion": "1.0",
+             "timestamp": "2026-12-21T10:00:00Z", "source": "test",
+             "detail": {"orderId": "O1", "customerId": "C1", "amount": 25, "currency": "INR"}}
     enqueue_event(ORDER_PROCESSING_QUEUE, event)
     for _ in range(3):
         response = client.post("/api/consumers/order/process?simulate_failure=true")
         assert response.status_code == 200
-    assert len(client.get("/api/dlq/api-dlq").json()["data"]) == 1
-    assert client.post("/api/replay/api-dlq").json()["success"] is True
-    assert client.get("/api/replay/logs?event_id=api-dlq").json()["data"]
+    assert len(client.get(f"/api/dlq/{event_id}").json()["data"]) == 1
+    assert client.post(f"/api/replay/{event_id}").json()["success"] is True
+    assert client.get(f"/api/replay/logs?event_id={event_id}").json()["data"]
 
 
 def test_post_event_validates_then_routes_and_archives_original_envelope():

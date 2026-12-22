@@ -9,6 +9,7 @@ from backend.consumers import CancellationConsumer, DeliveryConsumer, Notificati
 from backend.database import Database, SQLiteRepository
 from backend.integration.member2_adapters import Member2EventBusAdapter, Member2QueueAdapter
 from backend.replay import ReplayService
+from backend.validation import EventValidator
 
 
 @dataclass
@@ -16,6 +17,7 @@ class RuntimeServices:
     repository: SQLiteRepository
     queue: Member2QueueAdapter
     event_bus: Member2EventBusAdapter
+    validator: EventValidator
     consumers: dict[str, Any]
     replay: ReplayService
 
@@ -24,10 +26,12 @@ def build_services(database_path: str | None = None) -> RuntimeServices:
     repository = SQLiteRepository(Database(database_path))
     queue = Member2QueueAdapter()
     event_bus = Member2EventBusAdapter()
+    validator = EventValidator()
     consumers_list = [OrderConsumer(repository, queue), DeliveryConsumer(repository, queue),
                       NotificationConsumer(repository, queue), CancellationConsumer(repository, queue)]
     consumers = {consumer.consumer_name: consumer for consumer in consumers_list}
-    return RuntimeServices(repository, queue, event_bus, consumers, ReplayService(repository, event_bus))
+    return RuntimeServices(repository, queue, event_bus, validator, consumers,
+                           ReplayService(repository, event_bus, validator))
 
 
 def resolve_consumer(services: RuntimeServices, name: str) -> Any | None:

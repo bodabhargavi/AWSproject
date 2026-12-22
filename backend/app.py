@@ -19,7 +19,6 @@ from backend.api.processing_logs import router as processing_logs_router
 from backend.api.replay import router as replay_router
 from backend.runtime import build_services
 from backend.producer import EventProducer
-from backend.validation import EventValidator
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
@@ -34,7 +33,7 @@ app = FastAPI(
 )
 app.state.services = services
 app.state.settings = settings
-app.state.producer = EventProducer(EventValidator(), services.event_bus, services.repository)
+app.state.producer = EventProducer(services.validator, services.event_bus, services.repository)
 app.include_router(events_router)
 app.include_router(queues_router)
 app.include_router(routing_router)
