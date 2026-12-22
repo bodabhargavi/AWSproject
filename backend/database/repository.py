@@ -1,0 +1,171 @@
+"""SQLite implementation of the storage repository interface."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Any, TypeVar
+
+from .db import Database
+from .models import DeadLetterEvent, EventArchive, ProcessingLog, ReplayLog, event_json
+
+T = TypeVar("T")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _record(row: Any, cls: type[T]) -> T:
+    return cls(**dict(row))
+
+
+class SQLiteRepository:
+    """SQLite-backed persistence; callers can target the Repository protocol."""
+
+    def __init__(self, database: Database) -> None:
+        self.database = database
+
+    @staticmethod
+    def _event_fields(event: dict[str, Any] | str) -> tuple[str, dict[str, Any]]:
+        payload = event_json(event)
+        parsed = json.loads(payload)
+        if not isinstance(parsed, dict):
+            raise ValueError("event envelope must be a JSON object")
+        event_id, event_type = parsed.get("eventId"), parsed.get("eventType")
+        if not isinstance(event_id, str) or not event_id:
+            raise ValueError("event envelope requires a non-empty eventId")
+        if not isinstance(event_type, str) or not event_type:
+            raise ValueError("event envelope requires a non-empty eventType")
+        return payload, parsed
+
+    def archive_event(self, event: dict[str, Any] | str) -> EventArchive:
+        payload, parsed = self._event_fields(event)
+        with self.database.connect() as connection:
+            connection.execute(
+                """INSERT OR IGNORE INTO event_archive
+                   (event_id,event_type,schema_version,source,original_timestamp,payload,archived_at)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (parsed["eventId"], parsed["eventType"], parsed.get("schemaVersion"),
+                 parsed.get("source"), parsed.get("timestamp"), payload, _now()),
+            )
+            row = connection.execute(
+                "SELECT * FROM event_archive WHERE event_id=?", (parsed["eventId"],)
+            ).fetchone()
+            return _record(row, EventArchive)
+
+    def get_archive(self, event_id: str) -> EventArchive | None:
+        with self.database.connect() as connection:
+            row = connection.execute("SELECT * FROM event_archive WHERE event_id=?", (event_id,)).fetchone()
+            return _record(row, EventArchive) if row else None
+
+    def list_archive(self, *, limit: int = 100, offset: int = 0) -> list[EventArchive]:
+        with self.database.connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM event_archive ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)
+            ).fetchall()
+            return [_record(row, EventArchive) for row in rows]
+
+    def record_processing_attempt(
+        self, *, event_id: str, event_type: str, consumer_name: str,
+        queue_name: str, attempt_number: int, status: str = "PROCESSING",
+        error_message: str | None = None,
+    ) -> ProcessingLog:
+        with self.database.connect() as connection:
+            cursor = connection.execute(
+                """INSERT INTO event_processing_logs
+                   (event_id,event_type,consumer_name,queue_name,status,attempt_number,received_at,error_message)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (event_id, event_type, consumer_name, queue_name, status, attempt_number, _now(), error_message),
+            )
+            row = connection.execute("SELECT * FROM event_processing_logs WHERE id=?", (cursor.lastrowid,)).fetchone()
+            return _record(row, ProcessingLog)
+
+    def finish_processing_attempt(
+        self, log_id: int, *, status: str, error_message: str | None = None,
+    ) -> ProcessingLog:
+        with self.database.connect() as connection:
+            cursor = connection.execute(
+                """UPDATE event_processing_logs SET status=?,processed_at=?,error_message=? WHERE id=?""",
+                (status, _now(), error_message, log_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(f"processing log {log_id} does not exist")
+            row = connection.execute("SELECT * FROM event_processing_logs WHERE id=?", (log_id,)).fetchone()
+            return _record(row, ProcessingLog)
+
+    def list_processing_logs(
+        self, *, event_id: str | None = None, event_type: str | None = None,
+        consumer_name: str | None = None, status: str | None = None,
+        limit: int = 100, offset: int = 0,
+    ) -> list[ProcessingLog]:
+        filters, values = [], []
+        for column, value in (("event_id", event_id), ("event_type", event_type),
+                              ("consumer_name", consumer_name), ("status", status)):
+            if value is not None:
+                filters.append(f"{column}=?")
+                values.append(value)
+        where = " WHERE " + " AND ".join(filters) if filters else ""
+        with self.database.connect() as connection:
+            rows = connection.execute(
+                f"SELECT * FROM event_processing_logs{where} ORDER BY id DESC LIMIT ? OFFSET ?",
+                (*values, limit, offset),
+            ).fetchall()
+            return [_record(row, ProcessingLog) for row in rows]
+
+    def was_processed(self, event_id: str, consumer_name: str) -> bool:
+        with self.database.connect() as connection:
+            return connection.execute(
+                "SELECT 1 FROM processed_events WHERE event_id=? AND consumer_name=?",
+                (event_id, consumer_name),
+            ).fetchone() is not None
+
+    def mark_processed(self, event_id: str, consumer_name: str) -> bool:
+        with self.database.connect() as connection:
+            cursor = connection.execute(
+                "INSERT OR IGNORE INTO processed_events(event_id,consumer_name,processed_at,status) VALUES(?,?,?,?)",
+                (event_id, consumer_name, _now(), "SUCCESS"),
+            )
+            return cursor.rowcount == 1
+
+    def add_dead_letter(
+        self, *, event_id: str, event_type: str, consumer_name: str,
+        payload: dict[str, Any] | str, error_message: str, retry_count: int,
+        status: str = "OPEN",
+    ) -> DeadLetterEvent:
+        raw_payload, _ = self._event_fields(payload)
+        with self.database.connect() as connection:
+            cursor = connection.execute(
+                """INSERT INTO dead_letter_events
+                   (event_id,event_type,consumer_name,payload,error_message,retry_count,failed_at,status)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (event_id, event_type, consumer_name, raw_payload, error_message, retry_count, _now(), status),
+            )
+            row = connection.execute("SELECT * FROM dead_letter_events WHERE id=?", (cursor.lastrowid,)).fetchone()
+            return _record(row, DeadLetterEvent)
+
+    def list_dead_letters(self, *, limit: int = 100, offset: int = 0) -> list[DeadLetterEvent]:
+        with self.database.connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM dead_letter_events ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)
+            ).fetchall()
+            return [_record(row, DeadLetterEvent) for row in rows]
+
+    def record_replay(
+        self, *, event_id: str, replayed_by: str, replay_status: str, message: str | None = None,
+    ) -> ReplayLog:
+        with self.database.connect() as connection:
+            cursor = connection.execute(
+                "INSERT INTO event_replay_logs(event_id,replayed_by,replayed_at,replay_status,message) VALUES(?,?,?,?,?)",
+                (event_id, replayed_by, _now(), replay_status, message),
+            )
+            row = connection.execute("SELECT * FROM event_replay_logs WHERE id=?", (cursor.lastrowid,)).fetchone()
+            return _record(row, ReplayLog)
+
+    def list_replay_logs(self, *, event_id: str | None = None, limit: int = 100, offset: int = 0) -> list[ReplayLog]:
+        with self.database.connect() as connection:
+            if event_id is None:
+                rows = connection.execute("SELECT * FROM event_replay_logs ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+            else:
+                rows = connection.execute("SELECT * FROM event_replay_logs WHERE event_id=? ORDER BY id DESC LIMIT ? OFFSET ?", (event_id, limit, offset)).fetchall()
+            return [_record(row, ReplayLog) for row in rows]
