@@ -1,0 +1,131 @@
+document.documentElement.dataset.adapterMode = 'local';
+
+const byId = (id) => document.getElementById(id);
+const notice = byId('notice');
+
+function cell(row, value) {
+  const item = document.createElement('td');
+  item.textContent = value == null || value === '' ? '—' : String(value);
+  row.append(item);
+  return item;
+}
+
+function emptyRow(target, count, message) {
+  const row = document.createElement('tr');
+  const item = document.createElement('td');
+  item.colSpan = count;
+  item.className = 'empty-cell';
+  item.textContent = message;
+  row.append(item);
+  target.replaceChildren(row);
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, options);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.detail || body.message || `Request failed (${response.status})`);
+  return body;
+}
+
+function fillRows(target, records, count, render) {
+  target.replaceChildren();
+  if (!records.length) return emptyRow(target, count, 'No records available.');
+  records.forEach((record) => {
+    const row = document.createElement('tr');
+    render(row, record);
+    target.append(row);
+  });
+}
+
+async function refreshConsumers() {
+  const [consumers, stats] = await Promise.all([api('/api/consumers'), api('/api/consumers/stats')]);
+  fillRows(byId('consumer-rows'), consumers.data, 7, (row, item) => {
+    cell(row, item.consumer); cell(row, item.queue); cell(row, item.status);
+    cell(row, item.total); cell(row, item.successful); cell(row, item.failed);
+    const action = document.createElement('td');
+    const button = document.createElement('button');
+    button.className = 'small-button'; button.type = 'button'; button.textContent = 'Process queue';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await api(`/api/consumers/${encodeURIComponent(item.consumer)}/process`, { method: 'POST' }); await refreshAll(); }
+      catch (error) { notice.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    action.append(button); row.append(action);
+  });
+  const data = stats.data;
+  byId('metric-total').textContent = data.total_events_processed;
+  byId('metric-success').textContent = data.successful_processing_count;
+  byId('metric-failed').textContent = data.failed_processing_count;
+  byId('metric-awaiting').textContent = data.events_awaiting_processing ?? 'Unavailable';
+}
+
+async function refreshLogs(filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+  const result = await api(`/api/processing-logs?${params}`);
+  fillRows(byId('log-rows'), result.data, 7, (row, item) => {
+    cell(row, item.event_id); cell(row, item.event_type); cell(row, item.consumer_name);
+    cell(row, item.status); cell(row, item.attempt_number); cell(row, item.received_at); cell(row, item.error_message);
+  });
+}
+
+async function showEvent(eventId) {
+  const result = await api(`/api/archive/${encodeURIComponent(eventId)}`);
+  byId('event-payload').textContent = JSON.stringify(JSON.parse(result.data.payload), null, 2);
+  byId('event-dialog').showModal();
+}
+
+async function refreshArchive() {
+  const result = await api('/api/archive');
+  fillRows(byId('archive-rows'), result.data, 6, (row, item) => {
+    cell(row, item.event_id); cell(row, item.event_type); cell(row, item.schema_version); cell(row, item.source); cell(row, item.archived_at);
+    const action = document.createElement('td'); const button = document.createElement('button');
+    button.className = 'small-button'; button.type = 'button'; button.textContent = 'Inspect';
+    button.addEventListener('click', () => showEvent(item.event_id).catch((error) => { notice.textContent = error.message; }));
+    action.append(button); row.append(action);
+  });
+}
+
+async function refreshDlq() {
+  const result = await api('/api/dlq');
+  fillRows(byId('dlq-rows'), result.data, 7, (row, item) => {
+    cell(row, item.event_id); cell(row, item.event_type); cell(row, item.consumer_name); cell(row, item.retry_count);
+    cell(row, item.error_message); cell(row, item.failed_at);
+    const action = document.createElement('td'); const button = document.createElement('button');
+    button.className = 'small-button'; button.type = 'button'; button.textContent = 'Replay';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await api(`/api/replay/${encodeURIComponent(item.event_id)}`, { method: 'POST' }); await refreshAll(); }
+      catch (error) { notice.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    action.append(button); row.append(action);
+  });
+}
+
+async function refreshReplayLogs() {
+  const result = await api('/api/replay/logs');
+  fillRows(byId('replay-rows'), result.data, 5, (row, item) => {
+    cell(row, item.event_id); cell(row, item.replayed_by); cell(row, item.replayed_at); cell(row, item.replay_status); cell(row, item.message);
+  });
+}
+
+async function refreshAll() {
+  notice.textContent = 'Refreshing local event mesh data…';
+  try {
+    await Promise.all([refreshConsumers(), refreshLogs(), refreshArchive(), refreshDlq(), refreshReplayLogs()]);
+    notice.textContent = 'Data loaded from the local SQLite database and Member 2 queues.';
+  } catch (error) {
+    notice.textContent = `Could not load data: ${error.message}`;
+  }
+}
+
+byId('refresh-button').addEventListener('click', refreshAll);
+byId('log-filters').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  refreshLogs(Object.fromEntries(data.entries())).catch((error) => { notice.textContent = error.message; });
+});
+byId('close-dialog').addEventListener('click', () => byId('event-dialog').close());
+refreshAll();

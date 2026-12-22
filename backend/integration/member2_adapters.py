@@ -1,0 +1,22 @@
+"""Thin adapters over Member 2's existing module functions."""
+
+from typing import Any
+
+from event_bus.event_bus import publish_event
+from queues.queue_manager import acknowledge_event, receive_event, reject_event
+
+
+class Member2QueueAdapter:
+    def receive_event(self, queue_name: str) -> dict[str, Any] | None:
+        return receive_event(queue_name)
+
+    def acknowledge_event(self, queue_name: str, receipt_handle: str) -> bool:
+        return acknowledge_event(queue_name, receipt_handle)
+
+    def reject_event(self, queue_name: str, receipt_handle: str, reason: str) -> bool:
+        return reject_event(queue_name, receipt_handle, reason)
+
+
+class Member2EventBusAdapter:
+    def publish(self, event: dict[str, Any]) -> dict[str, Any]:
+        return publish_event(event)

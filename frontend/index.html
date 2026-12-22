@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <title>Event Mesh | Consumer Operations</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <a class="brand" href="#overview"><span class="brand-mark">EM</span><span><strong>Event Mesh</strong><small>LOCAL OPERATIONS</small></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav>
+        <a class="nav-item active" href="#overview">Overview</a>
+        <a class="nav-item" href="#consumers">Consumers</a>
+        <a class="nav-item" href="#logs">Processing logs</a>
+        <a class="nav-item" href="#archive">Archive</a>
+        <a class="nav-item" href="#dlq">Dead-letter queue</a>
+        <a class="nav-item" href="#replay">Replay history</a>
+      </nav>
+      <div class="sidebar-footer"><span class="local-dot"></span>Local SQLite and in-memory queues</div>
+    </aside>
+
+    <main class="main-content" id="overview">
+      <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> Consumer operations</div><span class="environment"><i></i> LOCAL ENVIRONMENT</span></header>
+      <section class="page-heading">
+        <div><div class="eyebrow">EVENT OPERATIONS</div><h1>Consumer monitoring</h1><p>Live processing information from the local event mesh.</p></div>
+        <button class="button primary" id="refresh-button" type="button">Refresh data</button>
+      </section>
+      <p class="notice" id="notice" role="status">Loading local event mesh data…</p>
+      <section class="metric-grid" aria-label="Processing statistics">
+        <article class="metric-card"><div class="metric-top">Processing attempts</div><div class="metric-value" id="metric-total">—</div></article>
+        <article class="metric-card"><div class="metric-top">Successful attempts</div><div class="metric-value" id="metric-success">—</div></article>
+        <article class="metric-card"><div class="metric-top">Failed attempts</div><div class="metric-value" id="metric-failed">—</div></article>
+        <article class="metric-card"><div class="metric-top">Awaiting in queues</div><div class="metric-value" id="metric-awaiting">Unavailable</div></article>
+      </section>
+
+      <section class="content-section" id="consumers">
+        <div class="section-heading"><div><h2>Consumers</h2><p>Each handler reads only its assigned Member 2 queue.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Consumer</th><th>Queue</th><th>Status</th><th>Processed</th><th>Successful</th><th>Failed</th><th></th></tr></thead><tbody id="consumer-rows"></tbody></table></div>
+      </section>
+
+      <section class="content-section" id="logs">
+        <div class="section-heading"><div><h2>Processing logs</h2><p>Every processing attempt, including retries and failures.</p></div></div>
+        <form id="log-filters" class="filters"><label>Event type <input name="event_type" autocomplete="off"></label><label>Consumer <input name="consumer_name" autocomplete="off"></label><label>Status <input name="status" autocomplete="off"></label><button class="button" type="submit">Filter logs</button></form>
+        <div class="table-wrap"><table><thead><tr><th>Event ID</th><th>Type</th><th>Consumer</th><th>Status</th><th>Attempt</th><th>Received</th><th>Error</th></tr></thead><tbody id="log-rows"></tbody></table></div>
+      </section>
+
+      <section class="content-section" id="archive">
+        <div class="section-heading"><div><h2>Event archive</h2><p>Original event envelopes retained for traceability and replay.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Event ID</th><th>Type</th><th>Schema</th><th>Source</th><th>Archived</th><th></th></tr></thead><tbody id="archive-rows"></tbody></table></div>
+      </section>
+
+      <section class="content-section" id="dlq">
+        <div class="section-heading"><div><h2>Dead-letter queue</h2><p>Events that reached the configured retry limit.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Event ID</th><th>Type</th><th>Consumer</th><th>Attempts</th><th>Failure</th><th>Failed at</th><th></th></tr></thead><tbody id="dlq-rows"></tbody></table></div>
+      </section>
+
+      <section class="content-section" id="replay">
+        <div class="section-heading"><div><h2>Replay history</h2><p>Replay requests submitted through the shared event bus.</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Event ID</th><th>Requested by</th><th>Time</th><th>Status</th><th>Message</th></tr></thead><tbody id="replay-rows"></tbody></table></div>
+      </section>
+      <footer>Enterprise Event Mesh <span>•</span> Local development. No AWS services are connected.</footer>
+    </main>
+  </div>
+  <dialog id="event-dialog"><div class="dialog-head"><h2>Original event</h2><button type="button" id="close-dialog">Close</button></div><pre id="event-payload"></pre></dialog>
+  <script src="/static/js/app.js" defer></script>
+</body>
+</html>
