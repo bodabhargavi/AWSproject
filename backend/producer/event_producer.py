@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Protocol
 from uuid import uuid4
 
-from backend.validation import EventValidator
+from backend.validation import ContractValidationError, EventValidator
 
 
 class EventPublisher(Protocol):

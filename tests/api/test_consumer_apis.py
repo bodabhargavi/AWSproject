@@ -87,3 +87,23 @@ def test_post_invalid_event_does_not_route_and_is_logged():
     log = client.get("/api/validation-logs").json()["data"][0]
     assert log["status"] == "VALIDATION_FAILED"
     assert log["errors"]
+
+
+def test_duplicate_event_id_does_not_republish_changed_payload():
+    client = TestClient(app)
+    event = {
+        "eventId": "f40cb7f2-efda-4f78-9b2b-4b2a19ee48b4",
+        "eventType": "OrderCreated", "schemaVersion": "1.0",
+        "timestamp": "2026-12-21T10:00:00Z", "source": "api-test",
+        "detail": {"orderId": "ORD-DUP", "customerId": "CUS-DUP", "amount": 10, "currency": "INR"},
+    }
+    first = client.post("/api/events", json=event)
+    second = client.post("/api/events", json=event)
+    changed = {**event, "detail": {**event["detail"], "amount": 11}}
+    conflict = client.post("/api/events", json=changed)
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json()["data"]["publication"]["status"] == "DUPLICATE"
+    assert conflict.status_code == 422
+    assert conflict.json()["detail"]["error"]["code"] == "EVENT_ID_CONFLICT"
+    assert client.get("/api/queues/order_processing_queue").json()["data"]["pendingMessages"] == 1
