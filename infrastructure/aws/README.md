@@ -1,3 +1,3 @@
-# Future AWS adapters
+# AWS adapter boundary
 
-AWS integrations are intentionally not implemented in Phase 1. This directory is reserved for isolated adapters such as EventBridge, SQS, SNS, DynamoDB, and IAM implementations in a later phase. The local application does not import AWS SDKs or require cloud credentials.
+The Boto3 adapters used by the application are in `backend/aws/adapters.py`; their wiring is in `backend/runtime.py`. Configure only existing resources using environment variables. Resource creation and deployment are documented in the root [AWS_SETUP.md](../../AWS_SETUP.md). This directory does not contain credentials or provisioning code.

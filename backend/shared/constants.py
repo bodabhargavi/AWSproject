@@ -24,3 +24,10 @@ QUEUE_NAMES = (
 )
 
 CONSUMER_NAMES = ("order", "delivery", "notification", "cancellation")
+
+CONSUMER_EVENT_TYPES = {
+    "OrderConsumer": frozenset({"OrderCreated"}),
+    "DeliveryConsumer": frozenset({"PaymentCompleted"}),
+    "NotificationConsumer": frozenset({"PaymentFailed"}),
+    "CancellationConsumer": frozenset({"OrderCancelled"}),
+}

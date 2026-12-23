@@ -2,6 +2,8 @@ from fastapi.testclient import TestClient
 
 from backend.app import app
 from backend.producer import EventProducer
+from backend.auth import AuthService
+from backend.runtime import build_services
 from backend.validation import ContractValidationError, EventValidator
 from infrastructure.local.adapters import build_local_services
 
@@ -49,28 +51,36 @@ def test_unsupported_event_contract_is_rejected():
         raise AssertionError("unsupported contract was accepted")
 
 
-def test_post_events_creates_uuid_and_utc_timestamp_then_publishes():
-    services = build_local_services()
+def test_post_events_creates_uuid_and_utc_timestamp_then_publishes(tmp_path):
+    services = build_services(str(tmp_path / "producer.sqlite"))
     app.state.services = services
-    app.state.producer = EventProducer(EventValidator(), services.event_bus, services.event_repository)
-    response = TestClient(app).post("/api/events", json=sample_order())
+    app.state.producer = EventProducer(EventValidator(), services.event_bus, services.repository)
+    app.state.auth = AuthService(services.repository, "test-only-secret")
+    user = app.state.auth.register_producer("producer@example.com", "test-password-123")
+    client = TestClient(app)
+    client.post("/api/auth/login", json={"email": user.email, "password": "test-password-123"})
+    response = client.post("/api/events", json=sample_order())
     assert response.status_code == 200
     event = response.json()["data"]["event"]
     assert len(event["eventId"]) == 36
     assert event["timestamp"].endswith("Z")
-    assert services.event_repository.get(event["eventId"]) == event
-    assert app.state.producer.event_repository.validation_logs[-1]["status"] == "VALIDATED"
+    assert services.repository.get(event["eventId"]) == event
+    assert services.repository.list_validation_logs()[0]["status"] == "VALIDATED"
 
 
-def test_invalid_event_is_rejected_and_validation_failure_is_recorded():
-    services = build_local_services()
+def test_invalid_event_is_rejected_and_validation_failure_is_recorded(tmp_path):
+    services = build_services(str(tmp_path / "invalid-producer.sqlite"))
     app.state.services = services
-    app.state.producer = EventProducer(EventValidator(), services.event_bus, services.event_repository)
+    app.state.producer = EventProducer(EventValidator(), services.event_bus, services.repository)
+    app.state.auth = AuthService(services.repository, "test-only-secret")
+    user = app.state.auth.register_producer("producer@example.com", "test-password-123")
+    client = TestClient(app)
+    client.post("/api/auth/login", json={"email": user.email, "password": "test-password-123"})
     payload = sample_order()
     payload["detail"].pop("currency")
-    response = TestClient(app).post("/api/events", json=payload)
+    response = client.post("/api/events", json=payload)
     assert response.status_code == 422
     assert response.json()["detail"]["error"]["code"] == "INVALID_EVENT"
-    assert services.event_repository.list_events() == []
-    logs = TestClient(app).get("/api/validation-logs").json()["data"]
+    assert services.repository.list_archive() == []
+    logs = client.get("/api/validation-logs").json()["data"]
     assert logs[-1]["status"] == "VALIDATION_FAILED"

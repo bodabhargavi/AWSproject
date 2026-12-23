@@ -3,6 +3,69 @@ document.documentElement.dataset.adapterMode = 'local';
 const byId = (id) => document.getElementById(id);
 const notice = byId('notice');
 
+let currentUser = null;
+async function initializeAuth() {
+  try {
+    const me = await api('/api/auth/me');
+    currentUser = me.data;
+    byId('auth-screen').hidden = true;
+    byId('role-label').textContent = `${currentUser.role.toUpperCase()} · ${currentUser.email}`;
+    byId('current-account').textContent = currentUser.email;
+    if (currentUser.role === 'producer') {
+      ['consumers','queues','logs','dlq','replay'].forEach((id) => { const node=byId(id); if(node) node.hidden=true; });
+      document.querySelectorAll('.nav-item').forEach((link) => { if (['#consumers','#queues','#logs','#dlq','#replay'].includes(link.getAttribute('href'))) link.hidden=true; });
+    } else if (currentUser.role === 'consumer') {
+      ['publish','user-management'].forEach((id)=>{const node=byId(id);if(node)node.hidden=true;});
+      document.querySelectorAll('.nav-item').forEach((link) => { if (link.getAttribute('href') === '#publish') link.hidden=true; });
+    } else {
+      byId('user-management').hidden = false;
+      await refreshUsers();
+    }
+    document.querySelector('.app-shell').hidden = false;
+    await refreshAll();
+  } catch {
+    byId('auth-screen').hidden = false;
+    document.querySelector('.app-shell').hidden = true;
+  }
+}
+
+async function refreshUsers() {
+  const response = await api('/api/admin/users');
+  fillRows(byId('user-rows'), response.data, 5, (row,user) => {
+    cell(row,user.email);cell(row,user.role);cell(row,user.assigned_consumer);cell(row,user.active ? 'Yes' : 'No');
+    const action=document.createElement('td'); const button=document.createElement('button');
+    button.className='small-button';button.type='button';button.textContent=user.active?'Deactivate':'Activate';
+    button.addEventListener('click',async()=>{try{await api(`/api/admin/users/${user.id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:user.role,assigned_consumer:user.assigned_consumer,active:!user.active})});await refreshUsers();}catch(error){notice.textContent=error.message;}});
+    action.append(button);row.append(action);
+  });
+}
+
+async function refreshPublishedEvents() {
+  if (currentUser?.role !== 'producer') return;
+  const result = await api('/api/events');
+  let section = byId('producer-events');
+  if (!section) {
+    section = document.createElement('section'); section.id = 'producer-events'; section.className = 'content-section';
+    section.innerHTML = '<div class="section-heading"><div><h2>My published events</h2><p>Events created by this Producer account.</p></div></div><div class="table-wrap"><table><thead><tr><th>Event ID</th><th>Type</th><th>Timestamp</th></tr></thead><tbody id="producer-event-rows"></tbody></table></div>';
+    byId('publish').after(section);
+  }
+  fillRows(byId('producer-event-rows'), result.data, 3, (row,event) => { cell(row,event.eventId);cell(row,event.eventType);cell(row,event.timestamp); });
+}
+
+byId('login-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form=event.currentTarget; const message=byId('auth-message');
+  try { await api('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))}); await initializeAuth(); }
+  catch(error){message.textContent=error.message;}
+});
+byId('register-form').addEventListener('submit', async (event) => {
+  event.preventDefault(); const message=byId('auth-message');
+  try { await api('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(event.currentTarget)))}); message.textContent='Producer account created. Sign in to continue.'; }
+  catch(error){message.textContent=error.message;}
+});
+byId('logout-button').addEventListener('click', async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();});
+byId('user-form').addEventListener('submit',async(event)=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));try{await api('/api/admin/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,role:'consumer'})});event.currentTarget.reset();await refreshUsers();}catch(error){notice.textContent=error.message;}});
+
 const eventExamples = {
   OrderCreated: { orderId: 'ORD501', customerId: 'CUS101', amount: 2500, currency: 'INR' },
   PaymentCompleted: { paymentId: 'PAY501', orderId: 'ORD501', amount: 2500, currency: 'INR' },
@@ -92,6 +155,16 @@ async function refreshConsumers() {
   byId('metric-success').textContent = data.successful_processing_count;
   byId('metric-failed').textContent = data.failed_processing_count;
   byId('metric-awaiting').textContent = data.events_awaiting_processing ?? 'Unavailable';
+  if (currentUser?.role === 'consumer') {
+    const result = await api(`/api/consumers/${encodeURIComponent(currentUser.assigned_consumer)}/events`);
+    let section = byId('assigned-events');
+    if (!section) {
+      section = document.createElement('section'); section.id='assigned-events'; section.className='content-section';
+      section.innerHTML='<div class="section-heading"><div><h2>Events for my queue</h2><p>Archived events routed to your assigned consumer.</p></div></div><div class="table-wrap"><table><thead><tr><th>Event ID</th><th>Type</th><th>Schema</th><th>Archived</th></tr></thead><tbody id="assigned-event-rows"></tbody></table></div>';
+      byId('consumers').after(section);
+    }
+    fillRows(byId('assigned-event-rows'),result.data,4,(row,item)=>{cell(row,item.event_id);cell(row,item.event_type);cell(row,item.schema_version);cell(row,item.archived_at);});
+  }
 }
 
 async function refreshLogs(filters = {}) {
@@ -172,7 +245,11 @@ async function refreshReplayLogs() {
 async function refreshAll() {
   notice.textContent = 'Refreshing local event mesh data…';
   try {
-    await Promise.all([refreshConsumers(), refreshQueues(), refreshLogs(), refreshArchive(), refreshDlq(), refreshReplayLogs()]);
+    if (currentUser?.role === 'administrator' || currentUser?.role === 'consumer') {
+      await Promise.all([refreshConsumers(), refreshQueues(), refreshLogs(), refreshArchive(), refreshDlq(), refreshReplayLogs()]);
+    } else {
+      await Promise.all([refreshLogs(), refreshArchive(), refreshDlq(), refreshReplayLogs(), refreshPublishedEvents()]);
+    }
     notice.textContent = 'Data loaded from the local SQLite database and Member 2 queues.';
   } catch (error) {
     notice.textContent = `Could not load data: ${error.message}`;
@@ -186,4 +263,4 @@ byId('log-filters').addEventListener('submit', (event) => {
   refreshLogs(Object.fromEntries(data.entries())).catch((error) => { notice.textContent = error.message; });
 });
 byId('close-dialog').addEventListener('click', () => byId('event-dialog').close());
-refreshAll();
+initializeAuth();

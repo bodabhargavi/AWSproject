@@ -8,7 +8,15 @@
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
 <body>
-  <div class="app-shell">
+  <main class="auth-screen" id="auth-screen">
+    <section class="auth-panel"><a class="brand auth-brand" href="#"><span class="brand-mark">EM</span><span><strong>Event Mesh</strong><small>SECURE WORKSPACE</small></span></a>
+      <h1>Sign in</h1><p>Access your event operations workspace.</p>
+      <form id="login-form" class="auth-form"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" minlength="12" autocomplete="current-password" required></label><button class="button primary" type="submit">Sign in</button></form>
+      <details><summary>New Producer? Create an account</summary><form id="register-form" class="auth-form"><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" minlength="12" autocomplete="new-password" required></label><button class="button" type="submit">Register as Producer</button></form></details>
+      <p id="auth-message" role="status"></p>
+    </section>
+  </main>
+  <div class="app-shell" hidden>
     <aside class="sidebar" aria-label="Primary navigation">
       <a class="brand" href="#overview"><span class="brand-mark">EM</span><span><strong>Event Mesh</strong><small>LOCAL OPERATIONS</small></span></a>
       <div class="nav-label">WORKSPACE</div>
@@ -22,14 +30,14 @@
         <a class="nav-item" href="#dlq">Dead-letter queue</a>
         <a class="nav-item" href="#replay">Replay history</a>
       </nav>
-      <div class="sidebar-footer"><span class="local-dot"></span>Local SQLite and in-memory queues</div>
+      <div class="sidebar-footer"><span id="current-account"></span><button class="small-button" id="logout-button" type="button">Sign out</button><span class="local-dot"></span><span id="adapter-label">Local SQLite and in-memory queues</span></div>
     </aside>
 
     <main class="main-content" id="overview">
       <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> Consumer operations</div><span class="environment"><i></i> LOCAL ENVIRONMENT</span></header>
       <section class="page-heading">
         <div><div class="eyebrow">EVENT OPERATIONS</div><h1>Consumer monitoring</h1><p>Live processing information from the local event mesh.</p></div>
-        <button class="button primary" id="refresh-button" type="button">Refresh data</button>
+        <div><span id="role-label" class="environment"></span> <button class="button primary" id="refresh-button" type="button">Refresh data</button></div>
       </section>
       <p class="notice" id="notice" role="status">Loading local event mesh data…</p>
       <section class="content-section panel" id="publish">
@@ -79,6 +87,10 @@
       <section class="content-section" id="replay">
         <div class="section-heading"><div><h2>Replay history</h2><p>Replay requests submitted through the shared event bus.</p></div></div>
         <div class="table-wrap"><table><thead><tr><th>Event ID</th><th>Requested by</th><th>Time</th><th>Status</th><th>Message</th></tr></thead><tbody id="replay-rows"></tbody></table></div>
+      </section>
+      <section class="content-section" id="user-management" hidden><div class="section-heading"><div><h2>User management</h2><p>Create consumer accounts and assign one consumer queue. Producers can self-register.</p></div></div>
+        <form id="user-form" class="filters"><label>Email<input name="email" type="email" required></label><label>Temporary password<input name="password" type="password" minlength="12" required></label><label>Consumer<select name="assigned_consumer"><option value="OrderConsumer">OrderConsumer</option><option value="DeliveryConsumer">DeliveryConsumer</option><option value="NotificationConsumer">NotificationConsumer</option><option value="CancellationConsumer">CancellationConsumer</option></select></label><button class="button" type="submit">Create Consumer</button></form>
+        <div class="table-wrap"><table><thead><tr><th>Email</th><th>Role</th><th>Assigned Consumer</th><th>Active</th><th></th></tr></thead><tbody id="user-rows"></tbody></table></div>
       </section>
       <footer>Enterprise Event Mesh <span>•</span> Local development. No AWS services are connected.</footer>
     </main>

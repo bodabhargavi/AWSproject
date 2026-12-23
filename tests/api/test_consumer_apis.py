@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from backend.app import app
 from backend.producer import EventProducer
 from backend.runtime import build_services
+from backend.auth import AuthService
 from backend.validation import EventValidator
 from queues.constants import ORDER_PROCESSING_QUEUE
 from queues.queue_manager import enqueue_event
@@ -17,6 +18,8 @@ def api_runtime(tmp_path):
             messages.clear()
         queue_manager._in_flight.clear()
     app.state.services = build_services(str(tmp_path / "api.sqlite"))
+    app.state.auth = AuthService(app.state.services.repository, "test-only-secret")
+    app.state.auth.create_user("admin@example.com", "test-password-123", "administrator")
     app.state.producer = EventProducer(app.state.services.validator, app.state.services.event_bus,
                                        app.state.services.repository)
     app.state.settings = type("Settings", (), {"environment": "local"})()
@@ -29,6 +32,7 @@ def api_runtime(tmp_path):
 
 def test_consumer_and_traceability_endpoints():
     client = TestClient(app)
+    client.post("/api/auth/login", json={"email": "admin@example.com", "password": "test-password-123"})
     event = {"eventId": "api-1", "eventType": "OrderCreated", "schemaVersion": "1.0",
              "timestamp": "2026-12-21T10:00:00Z", "source": "test", "detail": {"orderId": "O1"}}
     enqueue_event(ORDER_PROCESSING_QUEUE, event)
@@ -45,6 +49,7 @@ def test_consumer_and_traceability_endpoints():
 
 def test_dlq_and_replay_endpoints():
     client = TestClient(app)
+    client.post("/api/auth/login", json={"email": "admin@example.com", "password": "test-password-123"})
     event_id = "ca18c3c1-e692-4af3-8c5e-4e517cd9de22"
     event = {"eventId": event_id, "eventType": "OrderCreated", "schemaVersion": "1.0",
              "timestamp": "2026-12-21T10:00:00Z", "source": "test",
@@ -60,6 +65,7 @@ def test_dlq_and_replay_endpoints():
 
 def test_post_event_validates_then_routes_and_archives_original_envelope():
     client = TestClient(app)
+    client.post("/api/auth/login", json={"email": "admin@example.com", "password": "test-password-123"})
     response = client.post("/api/events", json={
         "eventType": "OrderCreated", "schemaVersion": "1.0", "source": "api-test",
         "detail": {"orderId": "ORD-API", "customerId": "CUS-API", "amount": 99, "currency": "INR"},
@@ -83,6 +89,7 @@ def test_post_event_validates_then_routes_and_archives_original_envelope():
 
 def test_post_invalid_event_does_not_route_and_is_logged():
     client = TestClient(app)
+    client.post("/api/auth/login", json={"email": "admin@example.com", "password": "test-password-123"})
     response = client.post("/api/events", json={
         "eventType": "OrderCreated", "schemaVersion": "9.0", "source": "api-test", "detail": {},
     })
@@ -94,6 +101,7 @@ def test_post_invalid_event_does_not_route_and_is_logged():
 
 def test_duplicate_event_id_does_not_republish_changed_payload():
     client = TestClient(app)
+    client.post("/api/auth/login", json={"email": "admin@example.com", "password": "test-password-123"})
     event = {
         "eventId": "f40cb7f2-efda-4f78-9b2b-4b2a19ee48b4",
         "eventType": "OrderCreated", "schemaVersion": "1.0",

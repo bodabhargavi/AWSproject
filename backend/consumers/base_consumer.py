@@ -68,7 +68,11 @@ class BaseConsumer:
                     event_id=event_id, event_type=event_type, consumer_name=self.consumer_name,
                     payload=event, error_message=reason, retry_count=attempt,
                 )
-                self.queue.acknowledge_event(self.queue_name, receipt)
+                redrive = getattr(self.queue, "retain_for_redrive", None)
+                if redrive is None:
+                    self.queue.acknowledge_event(self.queue_name, receipt)
+                else:
+                    redrive(self.queue_name, receipt)
                 return {"eventId": event_id, "consumer": self.consumer_name, "status": "DLQ", "error": reason}
             self.queue.reject_event(self.queue_name, receipt, reason)
             return {"eventId": event_id, "consumer": self.consumer_name, "status": "RETRYING", "error": reason}

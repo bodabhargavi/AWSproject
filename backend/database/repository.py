@@ -26,6 +26,73 @@ class SQLiteRepository:
     def __init__(self, database: Database) -> None:
         self.database = database
 
+    def create_user(self, email: str, password_hash: str, role: str,
+                    assigned_consumer: str | None = None) -> dict[str, Any]:
+        email = email.strip().lower()
+        if role not in {"producer", "consumer", "administrator"}:
+            raise ValueError("Invalid user role")
+        if role == "consumer" and not assigned_consumer:
+            raise ValueError("Consumer accounts require an assigned consumer")
+        if role != "consumer" and assigned_consumer is not None:
+            raise ValueError("Only Consumer accounts may have a consumer assignment")
+        with self.database.connect() as connection:
+            try:
+                cursor = connection.execute(
+                    "INSERT INTO app_users(email,password_hash,role,assigned_consumer,created_at) VALUES(?,?,?,?,?)",
+                    (email, password_hash, role, assigned_consumer, _now()),
+                )
+            except Exception as exc:
+                if "UNIQUE" in str(exc).upper():
+                    raise ValueError("An account with this email already exists") from exc
+                raise
+            return dict(connection.execute("SELECT * FROM app_users WHERE id=?", (cursor.lastrowid,)).fetchone())
+
+    def get_user_by_email(self, email: str) -> dict[str, Any] | None:
+        with self.database.connect() as connection:
+            row = connection.execute("SELECT * FROM app_users WHERE email=? COLLATE NOCASE", (email.strip(),)).fetchone()
+            return dict(row) if row else None
+
+    def get_user_by_id(self, user_id: int) -> dict[str, Any] | None:
+        with self.database.connect() as connection:
+            row = connection.execute("SELECT * FROM app_users WHERE id=?", (user_id,)).fetchone()
+            return dict(row) if row else None
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with self.database.connect() as connection:
+            return [dict(row) for row in connection.execute(
+                "SELECT id,email,role,assigned_consumer,active,created_at FROM app_users ORDER BY id"
+            ).fetchall()]
+
+    def update_user(self, user_id: int, *, role: str, assigned_consumer: str | None, active: bool) -> bool:
+        if role not in {"producer", "consumer", "administrator"}:
+            raise ValueError("Invalid user role")
+        if (role == "consumer") != bool(assigned_consumer):
+            raise ValueError("Consumer accounts require one assignment; other roles cannot have one")
+        with self.database.connect() as connection:
+            return connection.execute(
+                "UPDATE app_users SET role=?,assigned_consumer=?,active=? WHERE id=?",
+                (role, assigned_consumer, int(active), user_id),
+            ).rowcount == 1
+
+    def assign_event_owner(self, event_id: str, user_id: int) -> None:
+        with self.database.connect() as connection:
+            connection.execute("INSERT OR IGNORE INTO event_owners(event_id,user_id) VALUES(?,?)", (event_id, user_id))
+
+    def owns_event(self, event_id: str, user_id: int) -> bool:
+        with self.database.connect() as connection:
+            return connection.execute("SELECT 1 FROM event_owners WHERE event_id=? AND user_id=?",
+                                      (event_id, user_id)).fetchone() is not None
+
+    def owned_event_ids(self, user_id: int) -> set[str]:
+        with self.database.connect() as connection:
+            return {row[0] for row in connection.execute("SELECT event_id FROM event_owners WHERE user_id=?", (user_id,))}
+
+    def event_ids_for_consumer(self, consumer_name: str) -> set[str]:
+        with self.database.connect() as connection:
+            rows = connection.execute("SELECT DISTINCT event_id FROM event_processing_logs WHERE consumer_name=?",
+                                      (consumer_name,)).fetchall()
+            return {row[0] for row in rows}
+
     @staticmethod
     def _event_fields(event: dict[str, Any] | str) -> tuple[str, dict[str, Any]]:
         payload = event_json(event)

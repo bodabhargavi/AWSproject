@@ -75,6 +75,24 @@ CREATE TABLE IF NOT EXISTS event_validation_logs (
     received_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_validation_event_id ON event_validation_logs(event_id);
+
+CREATE TABLE IF NOT EXISTS app_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('producer','consumer','administrator')),
+    assigned_consumer TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_users_role ON app_users(role);
+
+CREATE TABLE IF NOT EXISTS event_owners (
+    event_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES app_users(id),
+    PRIMARY KEY(event_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS ix_event_owners_user ON event_owners(user_id, event_id);
 """
 
 
