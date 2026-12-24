@@ -1,53 +1,155 @@
 # Contract-Driven Enterprise Event Mesh
 
-The application combines Member 1's shared event contract and FastAPI foundation, Member 2's event bus, routing rules, and queue manager, and Member 3's consumers, SQLite persistence, replay, and monitoring APIs. Local mode runs without AWS credentials. Authentication adds Producer self-registration, Administrator-managed Consumer accounts, and role-scoped APIs.
+A FastAPI application for validating, routing, consuming, and monitoring versioned business events. It combines a local event-processing foundation with role-based dashboards and configurable AWS adapters.
 
-## Local event flow
+> **Project status:** Local mode runs with SQLite and does not need AWS credentials. AWS adapters are configurable, but AWS resources must be created and configured separately. This repository does not create AWS resources or claim that a production AWS deployment is complete.
 
-Member 1 creates and validates event envelopes. Member 2 publishes and routes events using `event_bus.event_bus.publish_event`. Member 3 consumes the designated Member 2 queues through `receive_event`, `acknowledge_event`, and `reject_event`; stores attempts and the original envelope in SQLite; and submits replay through the same event bus adapter.
+## What the application does
 
-The four consumer handlers are `OrderConsumer`, `DeliveryConsumer`, `NotificationConsumer`, and `CancellationConsumer`. Processing failures are retried up to three deliveries before the event is persisted to the local dead-letter table. Member 2's queue manager exposes read-only pending and in-flight counts for monitoring.
+- Accepts business events through the Producer API and validates them against versioned JSON Schema contracts in `contracts/`.
+- Routes valid events through the shared event bus and content-based routing implementation.
+- Provides four consumer handlers: Order, Delivery, Notification, and Cancellation.
+- Records event archives, processing attempts, validation outcomes, idempotency state, replay history, and dead-letter records in SQLite in local mode.
+- Retries failed processing up to three deliveries before recording the event in the local dead-letter queue.
+- Replays archived events through the shared event bus.
+- Provides Producer, Consumer, and Administrator access with backend-enforced role permissions.
 
-`POST /api/events` creates and validates events against the JSON Schema contracts under `contracts/`, then publishes through Member 2's shared event bus. Missing event IDs and timestamps are generated as UUID and UTC values. Validation success/failure outcomes are stored in SQLite and exposed by `GET /api/validation-logs`.
+## Roles
+
+| Role | Access |
+| --- | --- |
+| Producer | Publicly registers, creates and publishes events, and views relevant event results. |
+| Consumer | Is created by an Administrator and can access only the assigned consumer queue and its events. |
+| Administrator | Manages users and monitors consumers, queues, events, and system activity. |
 
 ## Architecture
 
-`backend/app.py` wires producer validation, the Member 3 API, and SQLite to Member 2's shared event bus, routing, and queues. `backend/integration/member2_adapters.py` is the local adapter boundary. `backend/auth/` contains password hashing, signed sessions, and role dependencies. `backend/database/models.py` defines repository records and `SQLiteRepository` implements event and user storage. `backend/aws/adapters.py` provides configurable Boto3 adapters for EventBridge, SQS, SNS, and a DynamoDB event archive mirror. AWS mode is opt-in; there are no AWS resources or credentials in this repository.
-
-SQLite uses `data/event_mesh.db` by default. Boto3 is installed for opt-in AWS mode, but local mode does not initialize AWS clients or require credentials. The old Member 1 local adapter module remains part of the foundation but is not used by the integrated app.
-
-## Project structure
-
-```text
-backend/consumers/       Four independent queue consumers
-backend/producer/        Event envelope creation and publication
-backend/validation/      Versioned JSON Schema registry and validation
-backend/database/        SQLite connection, records, and repository
-backend/integration/     Adapters to Member 2's bus and queue modules
-backend/api/             Consumer, traceability, archive, DLQ, and replay APIs
-backend/replay/          Event replay through the shared bus
-frontend/                Live monitoring dashboard
-event_bus/, routing/, queues/  Member 2 shared bus and routing implementation
-contracts/               Versioned JSON Schema contracts
-data/event_mesh.db       Local SQLite database, created at runtime
-tests/                   Unit, integration, and API tests
+```mermaid
+flowchart LR
+    UI[Web dashboard] --> API[FastAPI]
+    API --> Auth[Authentication and RBAC]
+    API --> Producer[Producer and schema validation]
+    Producer --> Bus[Shared event bus and routing]
+    Bus --> Queues[Consumer queues]
+    Queues --> Consumers[Four consumer handlers]
+    API --> SQLite[(SQLite repository)]
+    Consumers --> SQLite
+    Replay[Replay API] --> Bus
+    API -. optional AWS mode .-> EB[EventBridge]
+    EB --> SQS[SQS queues]
+    Consumers -. AWS queue adapter .-> SQS
+    SQLite -. archive mirror .-> DDB[(DynamoDB event archive)]
+    Consumers -. optional notification .-> SNS[SNS]
 ```
 
-## Install and run
+The local integration uses the existing shared event bus, routing engine, and queue manager. In AWS mode, EventBridge handles AWS routing and the configured adapters connect to SQS, SNS, and DynamoDB. The application does not provision these resources.
 
-Requires Python 3.11 or newer.
+### Data storage
+
+- **Local mode:** SQLite at `data/event_mesh.db` stores application users and event-processing data.
+- **AWS mode:** SQLite remains the source for users and operational processing records. The current DynamoDB adapter mirrors archived event envelopes to one configured table with a string partition key named `eventId`; it does not migrate all SQLite records to DynamoDB.
+
+## Requirements
+
+- Python 3.11 or newer
+- Git (to clone the repository)
+
+## Run locally
+
+From the project root, create a virtual environment and install dependencies.
+
+### Windows PowerShell
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:EVENT_MESH_ENVIRONMENT = "local"
+$env:EVENT_MESH_ADAPTER_MODE = "local"
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open <http://localhost:8000>. The API health endpoint is <http://localhost:8000/api/health>; interactive API documentation is at <http://localhost:8000/docs>.
+### macOS or Linux
 
-Set `EVENT_MESH_AUTH_SECRET` to a stable random value, then set `EVENT_MESH_ADMIN_EMAIL` and `EVENT_MESH_ADMIN_PASSWORD` and run `python -m backend.auth.bootstrap` once to create the first Administrator. Public sign-up creates Producer accounts only. Administrators create Consumers at `/api/admin/users` and assign exactly one of the four registered consumers. Signed HttpOnly sessions protect the API. Set `EVENT_MESH_ENVIRONMENT` to label the local environment; keep `EVENT_MESH_ADAPTER_MODE=local` for local use. See [AWS_SETUP.md](AWS_SETUP.md) for AWS mode variables, resource setup, IAM permissions, and EC2 deployment instructions.
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+export EVENT_MESH_ENVIRONMENT=local
+export EVENT_MESH_ADAPTER_MODE=local
+python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+```
+
+Open <http://localhost:8000> for the dashboard. The health endpoint is <http://localhost:8000/api/health>, and interactive API documentation is <http://localhost:8000/docs>.
+
+Public registration creates Producer accounts. For the first Administrator, configure `EVENT_MESH_ADMIN_EMAIL`, `EVENT_MESH_ADMIN_PASSWORD` (at least 12 characters), and a private `EVENT_MESH_AUTH_SECRET`, then run:
+
+```bash
+python -m backend.auth.bootstrap
+```
+
+The bootstrap command creates an Administrator in the configured SQLite database if that email does not already exist. Administrators can then create Consumer accounts and assign each one queue access. Keep the authentication secret stable; changing it invalidates existing signed sessions.
+
+## API overview
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | Reports application and adapter mode. |
+| `POST /api/auth/register` | Registers a Producer account. |
+| `POST /api/auth/login` / `POST /api/auth/logout` | Starts or ends an application session. |
+| `GET /api/auth/me` | Returns the signed-in account and role. |
+| `POST /api/events` | Validates and publishes an event. |
+| `/api/admin/users` | Administrator-only user and Consumer assignment management. |
+| `/api/consumers`, `/api/processing-logs`, `/api/archive`, `/api/dlq`, `/api/replay` | Consumer processing and event traceability operations (role restrictions apply). |
+
+See <http://localhost:8000/docs> for the complete request and response schemas.
+
+## Optional AWS mode
+
+AWS mode uses Boto3 and the normal AWS credential provider chain. On EC2, use an instance role with least-privilege permissions; do not place access keys in source code or frontend files. Configure the required environment values only after the resources exist:
+
+- `EVENT_MESH_ADAPTER_MODE=aws`
+- `EVENT_MESH_ENVIRONMENT=aws`
+- `AWS_REGION` (for example, `ap-south-1`)
+- `EVENT_MESH_EVENT_BUS_NAME`
+- `EVENT_MESH_SQS_QUEUE_URLS` (JSON mapping for all four consumer queues)
+- `EVENT_MESH_DYNAMODB_TABLE`
+- `EVENT_MESH_SNS_TOPIC_ARN`
+- `EVENT_MESH_AUTH_SECRET` (private, stable, and at least 32 characters outside local development)
+
+EventBridge’s default bus can be used by setting its name to `default`; a custom bus is not required. EventBridge rules and targets are still needed to route published events to SQS. The application does not create buses, rules, queues, topics, tables, or IAM policies automatically. Configure these values in the server environment, never in committed files. See [AWS_SETUP.md](AWS_SETUP.md) for resource, IAM, and EC2 instructions.
 
 ## Tests
 
-Run the suite with `python -m pytest -q`. Tests cover Member 2 routing and queues, SQLite persistence, all four consumers, retry/DLQ behavior, shared-bus replay, role restrictions, and mocked AWS adapter behavior.
+Run the automated suite from the project root:
+
+```bash
+python -m pytest -q
+```
+
+AWS adapter tests use mocks and do not contact AWS. A successful local test run does not verify credentials, permissions, or live AWS resources.
+
+## Repository layout
+
+```text
+backend/api/             FastAPI endpoints for auth, events, consumers, and monitoring
+backend/auth/            Password hashing, signed sessions, and role checks
+backend/aws/             Configurable Boto3 adapters
+backend/consumers/       Four consumer handlers
+backend/database/        SQLite database and repository layer
+backend/integration/     Adapter boundary to the shared local event bus and queues
+backend/producer/        Event creation and publication
+backend/replay/          Event replay service
+backend/validation/      Versioned event contract validation
+contracts/               JSON Schema event contracts
+frontend/                Browser dashboard
+ event_bus/, routing/, queues/  Shared event bus, content routing, and queue manager
+tests/                   Automated tests
+AWS_SETUP.md             AWS configuration and EC2 deployment guide
+```
+
+## Security notes
+
+- Never commit `.env` files, passwords, session secrets, AWS credentials, or local database files.
+- Keep public registration restricted to Producer accounts; Consumer creation is Administrator-only.
+- Use HTTPS for public deployments. Do not expose a development server or submit real passwords over plain HTTP.
+- Restrict EC2 security-group access and use an IAM instance role for AWS service access.
